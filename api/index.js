@@ -11,21 +11,21 @@ app.use((req, res, next) => {
 });
 
 const BASE_API = 'https://api.xink.pro/api/content';
-const ID_PREFIX = 'vodphim:';
+const ID_PREFIX = 'thuanvod:';
 
 const manifest = {
-  id: 'com.thuan.vodphim',
+  id: 'com.thuanvod.vodphim',
   version: '1.0.0',
-  name: 'ThuanV (VodPhim)',
-  description: 'Addon Stremio lấy dữ liệu từ VodPhim (api.xink.pro).',
+  name: 'ThuanVod',
+  description: 'Addon Stremio ThuanVod lấy dữ liệu từ VodPhim (api.xink.pro).',
   resources: ['catalog', 'meta', 'stream'],
   types: ['movie', 'series'],
   idPrefixes: [ID_PREFIX],
   catalogs: [
-    { type: 'movie', id: 'vodphim_phim_le', name: '[VodPhim] Phim lẻ mới', extra: [{ name: 'skip' }, { name: 'search' }] },
-    { type: 'movie', id: 'vodphim_chieu_rap', name: '[VodPhim] Phim chiếu rạp', extra: [{ name: 'skip' }] },
-    { type: 'series', id: 'vodphim_phim_bo', name: '[VodPhim] Phim bộ mới', extra: [{ name: 'skip' }, { name: 'search' }] },
-    { type: 'series', id: 'vodphim_dang_chieu', name: '[VodPhim] Phim đang chiếu', extra: [{ name: 'skip' }] }
+    { type: 'movie', id: 'thuanvod_phim_le', name: '[Vod] Phim lẻ mới', extra: [{ name: 'skip' }, { name: 'search' }] },
+    { type: 'movie', id: 'thuanvod_chieu_rap', name: '[Vod] Phim chiếu rạp', extra: [{ name: 'skip' }] },
+    { type: 'series', id: 'thuanvod_phim_bo', name: '[Vod] Phim bộ mới', extra: [{ name: 'skip' }, { name: 'search' }] },
+    { type: 'series', id: 'thuanvod_dang_chieu', name: '[Vod] Phim đang chiếu', extra: [{ name: 'skip' }] }
   ]
 };
 
@@ -80,7 +80,7 @@ function parseExtra(extraStr) {
 }
 
 app.get('/', (req, res) => {
-  res.send('ThuanV (VodPhim) Stremio Addon đang hoạt động. Truy cập /manifest.json hoặc /debug để kiểm tra.');
+  res.send('ThuanVod Stremio Addon đang hoạt động. Truy cập /manifest.json hoặc /debug để kiểm tra.');
 });
 
 app.get('/debug', async (req, res) => {
@@ -115,16 +115,16 @@ app.get(['/catalog/:type/:id.json', '/catalog/:type/:id/:extra.json'], async (re
     items = (data?.items || []).filter((item) =>
       type === 'series' ? isSeriesItem(item) : !isSeriesItem(item)
     );
-  } else if (id === 'vodphim_phim_le') {
+  } else if (id === 'thuanvod_phim_le') {
     const data = await fetchVodPhim(`/phim-le/page/${page}?limit=${limit}`);
     items = data?.items || [];
-  } else if (id === 'vodphim_chieu_rap') {
+  } else if (id === 'thuanvod_chieu_rap') {
     const data = await fetchVodPhim(`/phim-chieu-rap/page/${page}?limit=${limit}`);
     items = data?.items || [];
-  } else if (id === 'vodphim_phim_bo') {
+  } else if (id === 'thuanvod_phim_bo') {
     const data = await fetchVodPhim(`/phim-bo/page/${page}?limit=${limit}`);
     items = data?.items || [];
-  } else if (id === 'vodphim_dang_chieu') {
+  } else if (id === 'thuanvod_dang_chieu') {
     const data = await fetchVodPhim(`/phim-dang-chieu/page/${page}?limit=${limit}`);
     items = data?.items || [];
   }
@@ -206,7 +206,7 @@ app.get('/stream/:type/:id.json', async (req, res) => {
     if (!targetEp || !targetEp.link_embed) return;
 
     streams.push({
-      name: `VodPhim\n${serverName}`,
+      name: `ThuanVod\n${serverName}`,
       title: `${movie?.name || slug} - ${targetEp.filename || `Tập ${targetEp.name}`} (${movie?.quality || 'HD'} • ${movie?.lang || 'Vietsub'})`,
       externalUrl: targetEp.link_embed
     });
@@ -218,7 +218,7 @@ app.get('/stream/:type/:id.json', async (req, res) => {
 
 if (require.main === module) {
   const PORT = process.env.PORT || 7000;
-  app.listen(PORT, () => console.log(`VodPhim Addon: http://localhost:${PORT}/manifest.json`));
+  app.listen(PORT, () => console.log(`ThuanVod Addon: http://localhost:${PORT}/manifest.json`));
 }
 
 module.exports = app;
