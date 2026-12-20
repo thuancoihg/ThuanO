@@ -15,7 +15,7 @@ const ID_PREFIX = 'thuanvod:';
 
 const manifest = {
   id: 'com.thuanvod.vodphim',
-  version: '1.0.1',
+  version: '1.0.2',
   name: 'ThuanVod',
   description: 'Addon Stremio/Nuvio ThuanVod lấy dữ liệu từ VodPhim (tự động tách m3u8).',
   resources: ['catalog', 'meta', 'stream'],
@@ -46,7 +46,7 @@ async function fetchVodPhim(endpoint) {
   }
 }
 
-// Tự động cào link .m3u8 từ trang playembed.vip
+// Tự động cào link .m3u8 từ trang playembed.vip (đã bỏ Referer và Origin)
 async function extractM3u8FromEmbed(embedUrl) {
   if (!embedUrl) return { url: null, error: 'Missing embedUrl' };
   const controller = new AbortController();
@@ -55,8 +55,7 @@ async function extractM3u8FromEmbed(embedUrl) {
     const res = await fetch(embedUrl, {
       headers: {
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36',
-        'Referer': 'https://vodphim.com/',
-        'Origin': 'https://vodphim.com'
+        'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8'
       },
       signal: controller.signal
     });
@@ -74,7 +73,7 @@ async function extractM3u8FromEmbed(embedUrl) {
       return { url: directMatch[0], error: null };
     }
 
-    // 2. Dự phòng: tìm link dạng /playlist.m3u8 hoặc đường dẫn tương đối
+    // 2. Dự phòng: tìm đường dẫn tương đối .m3u8
     const relMatch = cleaned.match(/["'](\/[^"'\s<>]+\.m3u8[^"'\s<>]*)["']/i);
     if (relMatch) {
       const origin = new URL(embedUrl).origin;
@@ -137,7 +136,6 @@ app.get('/debug', async (req, res) => {
   });
 });
 
-// Kiểm tra thử khả năng cào .m3u8 từ playembed.vip
 app.get('/debug-player', async (req, res) => {
   const testEmbed = 'https://playembed.vip/player/21155de19daa474e9d1c25d013e7babd';
   const result = await extractM3u8FromEmbed(testEmbed);
@@ -260,7 +258,6 @@ app.get('/stream/:type/:id.json', async (req, res) => {
 
     const epTitle = `${movie?.name || slug} - ${targetEp.filename || `Tập ${targetEp.name}`} (${movie?.quality || 'HD'} • ${movie?.lang || 'Vietsub'})`;
 
-    // Ưu tiên link_m3u8 nếu API có sẵn, nếu không thì tự cào từ link_embed
     let m3u8Url = targetEp.link_m3u8 || null;
     if (!m3u8Url && targetEp.link_embed) {
       const extracted = await extractM3u8FromEmbed(targetEp.link_embed);
@@ -284,7 +281,6 @@ app.get('/stream/:type/:id.json', async (req, res) => {
       };
     }
 
-    // Dự phòng nếu không tách được m3u8
     if (targetEp.link_embed) {
       return {
         name: `ThuanVod\n${serverName}`,
