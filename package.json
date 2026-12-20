@@ -1,7 +1,7 @@
 {
-  "name": "thuano-stremio-addon",
+  "name": "thuanvod-stremio-addon",
   "version": "1.0.0",
-  "description": "Stremio addon ThuanO xem phim truc tiep m3u8 tu OPhim",
+  "description": "Stremio addon ThuanVod lay du lieu tu VodPhim",
   "main": "api/index.js",
   "scripts": {
     "start": "node api/index.js"
