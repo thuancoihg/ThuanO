@@ -10,33 +10,30 @@ app.use((req, res, next) => {
   next();
 });
 
-const BASE_HOST = 'https://ophim1.com';
-const DEFAULT_IMG_PATH = 'https://img.ophim.live/uploads/movies/';
-const ID_PREFIX = 'thuano:';
+const BASE_API = 'https://api.xink.pro/api/content';
+const ID_PREFIX = 'vodphim:';
 
 const manifest = {
-  id: 'com.thuano.ophim',
-  version: '1.0.2',
-  name: 'ThuanO',
-  description: 'Xem phim mới cập nhật trực tiếp (.m3u8) từ OPhim.',
+  id: 'com.thuan.vodphim',
+  version: '1.0.0',
+  name: 'ThuanV (VodPhim)',
+  description: 'Addon Stremio lấy dữ liệu từ VodPhim (api.xink.pro).',
   resources: ['catalog', 'meta', 'stream'],
   types: ['movie', 'series'],
   idPrefixes: [ID_PREFIX],
   catalogs: [
-    {
-      type: 'movie',
-      id: 'thuano_ophim_moi',
-      name: '[OPhim] Phim mới cập nhật',
-      extra: [{ name: 'skip' }]
-    }
+    { type: 'movie', id: 'vodphim_phim_le', name: '[VodPhim] Phim lẻ mới', extra: [{ name: 'skip' }, { name: 'search' }] },
+    { type: 'movie', id: 'vodphim_chieu_rap', name: '[VodPhim] Phim chiếu rạp', extra: [{ name: 'skip' }] },
+    { type: 'series', id: 'vodphim_phim_bo', name: '[VodPhim] Phim bộ mới', extra: [{ name: 'skip' }, { name: 'search' }] },
+    { type: 'series', id: 'vodphim_dang_chieu', name: '[VodPhim] Phim đang chiếu', extra: [{ name: 'skip' }] }
   ]
 };
 
-async function fetchOPhim(path) {
+async function fetchVodPhim(endpoint) {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 12000);
   try {
-    const res = await fetch(`${BASE_HOST}${path}`, {
+    const res = await fetch(`${BASE_API}${endpoint}`, {
       headers: { 'Accept': 'application/json' },
       signal: controller.signal
     });
@@ -49,15 +46,27 @@ async function fetchOPhim(path) {
   }
 }
 
-function buildImageUrl(file, pathImage) {
-  if (!file) return '';
-  if (file.startsWith('http://') || file.startsWith('https://')) return file;
-  const base = (pathImage || DEFAULT_IMG_PATH).replace(/\/$/, '');
-  return `${base}/${file.replace(/^\/+/, '')}`;
-}
-
 function stripHtml(text) {
   return String(text || '').replace(/<[^>]*>/g, '').trim();
+}
+
+function isSeriesItem(item) {
+  return item.type === 'tv' || item.type === 'series';
+}
+
+function toMetaPreview(item, fallbackType) {
+  const type = item.type ? (isSeriesItem(item) ? 'series' : 'movie') : fallbackType;
+  const info = [item.year, item.quality, item.episode_current].filter(Boolean).join(' • ');
+
+  return {
+    id: `${ID_PREFIX}${item.slug}`,
+    type,
+    name: item.name || item.origin_name || 'Không rõ tên',
+    poster: item.poster_url || item.thumb_url || '',
+    background: item.thumb_url || item.poster_url || '',
+    releaseInfo: item.year ? String(item.year) : undefined,
+    description: info ? `${info}\n${item.origin_name || ''}`.trim() : (item.origin_name || '')
+  };
 }
 
 function parseExtra(extraStr) {
@@ -71,17 +80,16 @@ function parseExtra(extraStr) {
 }
 
 app.get('/', (req, res) => {
-  res.send('ThuanO Stremio Addon (OPhim) đang hoạt động. Truy cập /manifest.json hoặc /debug để kiểm tra.');
+  res.send('ThuanV (VodPhim) Stremio Addon đang hoạt động. Truy cập /manifest.json hoặc /debug để kiểm tra.');
 });
 
 app.get('/debug', async (req, res) => {
-  const test = await fetchOPhim('/danh-sach/phim-moi-cap-nhat?page=1');
+  const test = await fetchVodPhim('/phim-le/page/1?limit=24');
   const items = test?.items || [];
   res.json({
     ok: !test._error && items.length > 0,
     error: test._error || null,
     count: items.length,
-    pathImage: test?.pathImage || DEFAULT_IMG_PATH,
     sample: items[0] || null
   });
 });
@@ -91,54 +99,59 @@ app.get('/manifest.json', (req, res) => {
   res.json(manifest);
 });
 
-// 1. Catalog: Danh sách phim mới cập nhật từ OPhim
+// 1. Catalog (Danh sách phim & Tìm kiếm)
 app.get(['/catalog/:type/:id.json', '/catalog/:type/:id/:extra.json'], async (req, res) => {
-  const { extra } = req.params;
+  const { type, id, extra } = req.params;
   const extraParams = parseExtra(extra);
   const skip = parseInt(extraParams.skip || '0', 10);
-  const page = Math.floor(skip / 24) + 1;
+  const limit = 24;
+  const page = Math.floor(skip / limit) + 1;
 
-  const data = await fetchOPhim(`/danh-sach/phim-moi-cap-nhat?page=${page}`);
-  const pathImage = data?.pathImage || DEFAULT_IMG_PATH;
-  const items = data?.items || [];
+  let items = [];
 
-  const metas = items.map((item) => {
-    const itemType = item?.tmdb?.type === 'tv' ? 'series' : 'movie';
-    return {
-      id: `${ID_PREFIX}${item.slug}`,
-      type: itemType,
-      name: item.name || item.origin_name || 'Không rõ tên',
-      poster: buildImageUrl(item.thumb_url || item.poster_url, pathImage),
-      background: buildImageUrl(item.poster_url || item.thumb_url, pathImage),
-      releaseInfo: item.year ? String(item.year) : undefined,
-      description: item.origin_name || ''
-    };
-  });
+  if (extraParams.search) {
+    const q = encodeURIComponent(extraParams.search);
+    const data = await fetchVodPhim(`/tim-kiem?q=${q}&page=${page}&limit=${limit}`);
+    items = (data?.items || []).filter((item) =>
+      type === 'series' ? isSeriesItem(item) : !isSeriesItem(item)
+    );
+  } else if (id === 'vodphim_phim_le') {
+    const data = await fetchVodPhim(`/phim-le/page/${page}?limit=${limit}`);
+    items = data?.items || [];
+  } else if (id === 'vodphim_chieu_rap') {
+    const data = await fetchVodPhim(`/phim-chieu-rap/page/${page}?limit=${limit}`);
+    items = data?.items || [];
+  } else if (id === 'vodphim_phim_bo') {
+    const data = await fetchVodPhim(`/phim-bo/page/${page}?limit=${limit}`);
+    items = data?.items || [];
+  } else if (id === 'vodphim_dang_chieu') {
+    const data = await fetchVodPhim(`/phim-dang-chieu/page/${page}?limit=${limit}`);
+    items = data?.items || [];
+  }
 
+  const metas = items.map((item) => toMetaPreview(item, type));
   res.setHeader('Cache-Control', 'max-age=600, public');
   res.json({ metas });
 });
 
-// 2. Meta: Chi tiết phim & danh sách tập
+// 2. Meta (Chi tiết phim & Danh sách tập)
 app.get('/meta/:type/:id.json', async (req, res) => {
   const { type, id } = req.params;
   if (!id.startsWith(ID_PREFIX)) return res.json({ meta: null });
 
   const slug = id.replace(ID_PREFIX, '');
-  const data = await fetchOPhim(`/phim/${slug}`);
+  const data = await fetchVodPhim(`/phim/${slug}`);
   const movie = data?.movie;
   if (!movie) return res.json({ meta: null });
 
-  const episodes = data?.episodes || [];
-  const totalEpInServer = episodes[0]?.server_data?.length || 0;
-  const isSeries = type === 'series' || movie.type === 'series' || totalEpInServer > 1;
+  const isSeries = type === 'series' || isSeriesItem(movie);
 
   const meta = {
     id,
     type: isSeries ? 'series' : 'movie',
     name: movie.name || movie.origin_name,
-    poster: buildImageUrl(movie.thumb_url || movie.poster_url),
-    background: buildImageUrl(movie.poster_url || movie.thumb_url),
+    poster: movie.poster_url || movie.thumb_url || '',
+    background: movie.thumb_url || movie.poster_url || '',
     description: stripHtml(movie.content),
     releaseInfo: movie.year ? String(movie.year) : undefined,
     runtime: movie.time || undefined,
@@ -147,6 +160,7 @@ app.get('/meta/:type/:id.json', async (req, res) => {
     cast: Array.isArray(movie.actor) ? movie.actor.filter(Boolean) : undefined
   };
 
+  const episodes = data?.episodes || [];
   if (isSeries && Array.isArray(episodes)) {
     const epMap = new Map();
     episodes.forEach((server) => {
@@ -155,8 +169,8 @@ app.get('/meta/:type/:id.json', async (req, res) => {
         if (!epMap.has(epKey)) {
           epMap.set(epKey, {
             id: `${ID_PREFIX}${slug}:${epKey}`,
-            title: `Tập ${ep.name}`,
-            season: 1,
+            title: ep.filename || `Tập ${ep.name}`,
+            season: Number(movie.season) || 1,
             episode: idx + 1
           });
         }
@@ -169,7 +183,7 @@ app.get('/meta/:type/:id.json', async (req, res) => {
   res.json({ meta });
 });
 
-// 3. Stream: Trả link .m3u8 phát trực tiếp trên Stremio / Nuvio
+// 3. Stream (Lấy link nhúng Player từ VodPhim)
 app.get('/stream/:type/:id.json', async (req, res) => {
   const { type, id } = req.params;
   if (!id.startsWith(ID_PREFIX)) return res.json({ streams: [] });
@@ -177,30 +191,25 @@ app.get('/stream/:type/:id.json', async (req, res) => {
   const raw = id.replace(ID_PREFIX, '');
   const [slug, epSlug] = raw.split(':');
 
-  const data = await fetchOPhim(`/phim/${slug}`);
+  const data = await fetchVodPhim(`/phim/${slug}`);
   const movie = data?.movie;
   const episodes = data?.episodes || [];
   const streams = [];
 
   episodes.forEach((server) => {
-    const serverName = server.server_name || 'OPhim';
+    const serverName = server.server_name || 'VodPhim';
     const items = server.server_data || [];
-    const targetEp = !epSlug ? items[0] : items.find((ep) => ep.slug === epSlug);
-    if (!targetEp) return;
+    const targetEp = type === 'movie' || !epSlug
+      ? items[0]
+      : items.find((ep) => ep.slug === epSlug);
 
-    if (targetEp.link_m3u8) {
-      streams.push({
-        name: `ThuanO\n${serverName}`,
-        title: `${movie?.name || slug} - Tập ${targetEp.name} (${movie?.quality || 'HD'} • ${movie?.lang || 'Vietsub'})`,
-        url: targetEp.link_m3u8
-      });
-    } else if (targetEp.link_embed) {
-      streams.push({
-        name: `ThuanO\n${serverName}`,
-        title: `${movie?.name || slug} - Tập ${targetEp.name} (Mở trình duyệt)`,
-        externalUrl: targetEp.link_embed
-      });
-    }
+    if (!targetEp || !targetEp.link_embed) return;
+
+    streams.push({
+      name: `VodPhim\n${serverName}`,
+      title: `${movie?.name || slug} - ${targetEp.filename || `Tập ${targetEp.name}`} (${movie?.quality || 'HD'} • ${movie?.lang || 'Vietsub'})`,
+      externalUrl: targetEp.link_embed
+    });
   });
 
   res.setHeader('Cache-Control', 'max-age=600, public');
@@ -209,7 +218,7 @@ app.get('/stream/:type/:id.json', async (req, res) => {
 
 if (require.main === module) {
   const PORT = process.env.PORT || 7000;
-  app.listen(PORT, () => console.log(`ThuanO Addon (OPhim): http://localhost:${PORT}/manifest.json`));
+  app.listen(PORT, () => console.log(`VodPhim Addon: http://localhost:${PORT}/manifest.json`));
 }
 
 module.exports = app;
