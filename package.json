@@ -1,0 +1,16 @@
+{
+  "name": "thuano-stremio-addon",
+  "version": "1.0.0",
+  "description": "Stremio addon ThuanO xem phim truc tiep m3u8 tu OPhim",
+  "main": "api/index.js",
+  "scripts": {
+    "start": "node api/index.js"
+  },
+  "dependencies": {
+    "cors": "^2.8.5",
+    "express": "^4.19.2"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
